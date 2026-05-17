@@ -1,0 +1,1 @@
+Client-server application implementing parallel merge sort in C++. The server receives an unsorted integer array and a thread count from the client over TCP, sorts it using a multithreaded merge sort algorithm, and returns the sorted result. Built with POSIX sockets, std::thread, and a custom ThreadPool. Developed as a network programming course project at FMI, Sofia University.
