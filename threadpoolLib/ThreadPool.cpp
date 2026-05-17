@@ -2,6 +2,7 @@
 #include <cstdint>
 
 ThreadPool::ThreadPool(std::size_t nr_threads)
+    : freeThreads(nr_threads)
 {
     stop = false;
     for (size_t i = 0; i < nr_threads; ++i)
@@ -42,5 +43,8 @@ void ThreadPool::worker() {
             queue.pop();
         }
         cur_task();
+        ++freeThreads;  // an interrupt might occur, in between both lines of code
+                        // resulting of running sequentially in edge cases when in reality
+                        // a thread is available, however underutilization isn't necessary wrong
     }
 } 

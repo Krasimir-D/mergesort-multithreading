@@ -10,8 +10,6 @@
 #include <atomic>
 #include "ThreadPool.h"
 
-extern std::atomic<uint32_t> threadCounter;
-
 enum class ServerStatus
 {
     SUCCESS = 0,
@@ -22,4 +20,4 @@ enum class ServerStatus
 };
 
 ServerStatus mergesortMT(int* const arr, uint32_t arrSize, uint32_t reqThread, ThreadPool& pool);
-ServerStatus mergesortCore(int* const arr, uint32_t arrSize, uint32_t reqThreads, ThreadPool& pool);
+ServerStatus mergesortCore(int* const arr, uint32_t arrSize, uint32_t reqThreads, ThreadPool& pool, std::atomic<uint32_t>& perClientThreadCounter);

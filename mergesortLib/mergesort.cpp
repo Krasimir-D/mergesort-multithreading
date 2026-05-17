@@ -1,7 +1,5 @@
 #include "mergesort.h"
 
-std::atomic<uint32_t> threadCounter{1};
-
 ServerStatus mergesortMT(int* const arr, uint32_t arrSize, const uint32_t reqThreads, ThreadPool& pool)
 {
     if (nullptr == arr)
@@ -16,10 +14,11 @@ ServerStatus mergesortMT(int* const arr, uint32_t arrSize, const uint32_t reqThr
         return ServerStatus::INVALID_THREAD_ARG;
     }   
     
-    return mergesortCore(arr, arrSize, reqThreads, pool);
+    std::atomic<uint32_t> perClientThreadCounter{1};
+    return mergesortCore(arr, arrSize, reqThreads, pool, perClientThreadCounter);
 }
 
-ServerStatus mergesortCore(int* const arr, uint32_t size, const uint32_t reqThreads, ThreadPool& pool)
+ServerStatus mergesortCore(int* const arr, uint32_t size, const uint32_t reqThreads, ThreadPool& pool, std::atomic<uint32_t>& perClientThreadCounter)
 {
     if (1 >= size)
         return ServerStatus::SUCCESS;
@@ -43,32 +42,38 @@ ServerStatus mergesortCore(int* const arr, uint32_t size, const uint32_t reqThre
     ServerStatus leftStatus = ServerStatus::SUCCESS;
     ServerStatus rightStatus = ServerStatus::SUCCESS;
 
-    uint32_t tempThreadCount = threadCounter.fetch_add(1); // atomical read, modify, write
+    uint32_t tempThreadCount = perClientThreadCounter.fetch_add(1); // atomical read, modify, write
     if (tempThreadCount < reqThreads)
     {
-            // TO_DO: instead of spawning new threads, use ThreadPool
-            // spawn new thread
-        auto leftFuture = std::async(std::launch::async, [&]() {
-            auto status = mergesortCore(arrLeft, sizeLeft, reqThreads, pool);
-            threadCounter.fetch_sub(1);
+        auto leftFuture = pool.tryEnqueue([&]() {            
+            auto status = mergesortCore(arrLeft, sizeLeft, reqThreads, pool, perClientThreadCounter);
             return status;
         });
-        rightStatus = mergesortCore(arrRight, sizeRight, reqThreads, pool);
-        leftStatus = leftFuture.get();
+        
+        if (leftFuture.has_value())
+        {
+            rightStatus = mergesortCore(arrRight, sizeRight, reqThreads, pool, perClientThreadCounter);
+            leftStatus = leftFuture->get();
+        }
+        else
+        {
+            // tryEnqueue failed, run sequentially
+            leftStatus = mergesortCore(arrLeft, sizeLeft, reqThreads, pool, perClientThreadCounter);
+            rightStatus = mergesortCore(arrRight, sizeRight, reqThreads, pool, perClientThreadCounter);
+        }
     }
-    else 
+    else
     {
         // run sequentially
-        threadCounter.fetch_sub(1); // atomical RMW
-        leftStatus = mergesortCore(arrLeft, sizeLeft, reqThreads, pool);
-        rightStatus = mergesortCore(arrRight, sizeRight, reqThreads, pool);
+        leftStatus = mergesortCore(arrLeft, sizeLeft, reqThreads, pool, perClientThreadCounter);
+        rightStatus = mergesortCore(arrRight, sizeRight, reqThreads, pool, perClientThreadCounter);
     }
-
     // check for errors before merging
     if (ServerStatus::SUCCESS != leftStatus || ServerStatus::SUCCESS != rightStatus)
     {
         delete[] arrLeft;
         delete[] arrRight;
+        perClientThreadCounter.fetch_sub(1);
         return (leftStatus != ServerStatus::SUCCESS) ? leftStatus : rightStatus;
     }
     
@@ -88,5 +93,6 @@ ServerStatus mergesortCore(int* const arr, uint32_t size, const uint32_t reqThre
         
     delete[] arrLeft;
     delete[] arrRight;
+    perClientThreadCounter.fetch_sub(1);
     return ServerStatus::SUCCESS;
 }
