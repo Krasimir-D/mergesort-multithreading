@@ -8,6 +8,7 @@
 #include <netinet/in.h>
 #include <unistd.h>
 #include <arpa/inet.h>
+#include <chrono>
 #include "mergesort.h"
 #include "ThreadPool.h"
 
@@ -67,9 +68,9 @@ int main()
 
         std::cout << "Client connected: " << inet_ntoa(clientAddr.sin_addr) << std::endl;
 
-        std::thread(handleClient, clientFd, std::ref(pool)).detach();   // fire-and-forget or ThreadPool?
-                                                        // this solution isn't focused on supporting many clients
-                                                        // its focused on the sorting implementation, hence no ThreadPool here
+        // this solution isn't focused on supporting many clients
+        // its focused on the sorting implementation, hence no ThreadPool here
+        std::thread(handleClient, clientFd, std::ref(pool)).detach();                                                        
     }
 
     close(serverFd);
@@ -131,7 +132,13 @@ void handleClient(int clientFd, ThreadPool& pool)
     for (uint32_t i = 0; i < arrSize; ++i)
         arr[i] = ntohl(arr[i]);
 
+    
+    auto start = std::chrono::high_resolution_clock::now();
     ServerStatus status = mergesortMT(arr, arrSize, reqThreads, pool);
+    auto end = std::chrono::high_resolution_clock::now();
+    
+    double elapsed_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    std::cout << "Sort time: " << elapsed_ms << " ms" << std::endl;
 
     uint32_t respSize = htonl(arrSize);
     sendAll(clientFd, &respSize, sizeof(respSize));

@@ -7,6 +7,8 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#include <random>
+#include <chrono>
 
 static constexpr uint16_t PORT = 9090;
 static constexpr const char* SERVER_IP = "127.0.0.1";
@@ -15,21 +17,30 @@ static constexpr const char* SERVER_IP = "127.0.0.1";
 bool recvAll(int sockfd, void* buf, size_t n);
 bool sendAll(int sockfd, const void* buf, size_t n);
 
-int main()
+int main(int argc, char* argv[])
 {
     uint32_t arrSize = 0;
     uint32_t reqThreads = 0;
 
-    while (0 == arrSize)
+    bool benchmark = (argc == 4 && std::string(argv[1]) == "--benchmark");
+    if (benchmark)
     {
-        std::cout << "Enter array size: ";
-        std::cin >> arrSize;    
-    }    
-    
-    while (0 == reqThreads)
+        arrSize = static_cast<uint32_t>(std::stoul(argv[2]));
+        reqThreads = static_cast<uint32_t>(std::stoul(argv[3]));
+    }
+    else 
     {
-        std::cout << "Enter count for threads of execution: ";
-        std::cin >> reqThreads;        
+        while (0 == arrSize)
+        {
+            std::cout << "Enter array size: ";
+            std::cin >> arrSize;    
+        }    
+        
+        while (0 == reqThreads)
+        {
+            std::cout << "Enter count for threads of execution: ";
+            std::cin >> reqThreads;        
+        }
     }
 
     int* arr = new (std::nothrow) int[arrSize]{};
@@ -39,14 +50,26 @@ int main()
         return 1;
     }
 
-    std::cout << "Enter array" << std::endl;
-    for (uint32_t i = 0; i < arrSize; ++i)
+    if (benchmark)
     {
-        while (!(std::cin >> arr[i]))
+        // generate random array
+        std::mt19937 rng(std::chrono::steady_clock::now().time_since_epoch().count());
+        std::uniform_int_distribution<int> dist(-1000000, 1000000);
+        for (uint32_t i = 0; i < arrSize; ++i)
+            arr[i] = dist(rng);
+        std::cout << "Sorting " << arrSize << " elements with " << reqThreads << " threads...\n";
+    }
+    else
+    {
+        std::cout << "Enter array" << std::endl;
+        for (uint32_t i = 0; i < arrSize; ++i)
         {
-            std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-            std::cout << "Invalid input, enter an array of integers ONLY" << std::endl;
+            while (!(std::cin >> arr[i]))
+            {
+                std::cin.clear();
+                std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+                std::cout << "Invalid input, enter an array of integers ONLY" << std::endl;
+            }
         }
     }
 
